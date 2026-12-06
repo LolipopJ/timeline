@@ -377,7 +377,7 @@
       }
 
       img {
-        @apply mx-auto rounded-sm max-h-[60vh];
+        @apply mx-auto max-h-[60svh] w-auto rounded-sm;
       }
 
       video {

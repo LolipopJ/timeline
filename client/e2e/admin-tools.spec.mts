@@ -1,3 +1,6 @@
+import http from "node:http";
+import { deflateSync } from "node:zlib";
+
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 import type {
@@ -4343,5 +4346,449 @@ test("feed cover banners display, link, and hide broken images cleanly across th
         () => document.documentElement.scrollWidth <= window.innerWidth,
       ),
     ).toBe(true);
+  }
+});
+
+test("markdown images reserve height-only placeholders, preserve aspect ratio, and crop long images", async ({
+  page,
+}, testInfo) => {
+  const state = await backend(page);
+  state.loggedIn = false;
+
+  const svg = (width: number, height: number, color = "teal") =>
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><rect width="${width}" height="${height}" fill="${color}"/></svg>`;
+
+  const defer = () => {
+    let resolve!: () => void;
+    const promise = new Promise<void>((r) => {
+      resolve = r;
+    });
+    return { promise, resolve };
+  };
+
+  const heightOnlyGate = defer();
+  const heightOnlyTallGate = defer();
+  const heightOnlyBrokenGate = defer();
+
+  await page.route("https://example.com/e2e-img/**", async (route) => {
+    const file = new URL(route.request().url()).pathname.split("/").pop();
+    const fulfillSvg = (width: number, height: number, color?: string) =>
+      route.fulfill({
+        status: 200,
+        contentType: "image/svg+xml",
+        body: svg(width, height, color),
+      });
+
+    switch (file) {
+      case "height-only.svg":
+        await heightOnlyGate.promise;
+        return fulfillSvg(640, 360);
+      case "height-only-tall.svg":
+        await heightOnlyTallGate.promise;
+        return fulfillSvg(640, 360, "royalblue");
+      case "height-only-broken.svg":
+        await heightOnlyBrokenGate.promise;
+        return route.fulfill({ status: 404 });
+      case "long.svg":
+        return fulfillSvg(600, 3000, "purple");
+      case "square-1200.svg":
+        return fulfillSvg(1200, 1200, "seagreen");
+      case "square-500.svg":
+        return fulfillSvg(500, 500, "goldenrod");
+      case "small-120x80.svg":
+        return fulfillSvg(120, 80, "coral");
+      case "badge.svg":
+        return fulfillSvg(160, 40, "slateblue");
+      default:
+        return route.fulfill({ status: 404 });
+    }
+  });
+
+  const commentItem = (
+    id: string,
+    created_at: string,
+    content: string,
+  ): TimelineItemClient => ({
+    id,
+    content_id: id,
+    sync_service_id: "github",
+    sync_service_type: SyncServiceType.GITHUB_ISSUE_COMMENT,
+    collectionLabels: [],
+    content,
+    created_at,
+    updated_at: created_at,
+  });
+
+  state.archiveItems = [
+    commentItem(
+      "img-height-ok",
+      "2026-12-06T12:00:00Z",
+      '<img src="https://example.com/e2e-img/height-only.svg" alt="仅高占位" height="320">',
+    ),
+    commentItem(
+      "img-height-cap",
+      "2026-12-05T12:00:00Z",
+      '<img src="https://example.com/e2e-img/height-only-tall.svg" alt="仅高超限占位" height="2000">',
+    ),
+    commentItem(
+      "img-height-fail",
+      "2026-12-04T12:00:00Z",
+      '<img src="https://example.com/e2e-img/height-only-broken.svg" alt="仅高失败占位" height="320">',
+    ),
+    commentItem(
+      "img-long",
+      "2026-12-03T12:00:00Z",
+      '<img src="https://example.com/e2e-img/long.svg" alt="超长截图">',
+    ),
+    commentItem(
+      "img-square-1200",
+      "2026-12-02T12:00:00Z",
+      '<img src="https://example.com/e2e-img/square-1200.svg" alt="大方图" width="1200" height="1200">',
+    ),
+    commentItem(
+      "img-boundaries",
+      "2026-12-01T12:00:00Z",
+      [
+        '<img src="https://example.com/e2e-img/square-500.svg" alt="显式缩高方图" height="120">',
+        '<img src="https://example.com/e2e-img/small-120x80.svg" alt="小尺寸图标">',
+        "[![外链徽章](https://example.com/e2e-img/badge.svg)](https://example.com/badge)",
+      ].join("\n\n"),
+    ),
+  ];
+
+  await page.goto("/");
+
+  const getSvh60 = () =>
+    page.evaluate(() => {
+      const probe = document.createElement("div");
+      probe.style.cssText = "position:fixed;height:60svh;visibility:hidden";
+      document.body.appendChild(probe);
+      const height = probe.getBoundingClientRect().height;
+      probe.remove();
+      return height;
+    });
+
+  const getSlotWidth = (link: Locator) =>
+    link.evaluate(
+      (element) => element.parentElement!.getBoundingClientRect().width,
+    );
+
+  // 1. 仅含 height 属性：加载前宽度占满、高度等于 min(height, 60svh)，且未读到尺寸前隐藏图片像素
+  const heightOkLink = page.getByRole("link", { name: "仅高占位" });
+  const heightOkImg = heightOkLink.getByRole("img", { name: "仅高占位" });
+  await heightOkLink.scrollIntoViewIfNeeded();
+  await expect(heightOkImg).toHaveCSS("opacity", "0");
+  const heightOkBoxBefore = await heightOkLink.boundingBox();
+  expect(heightOkBoxBefore?.width).toBeCloseTo(
+    await getSlotWidth(heightOkLink),
+    0,
+  );
+  expect(heightOkBoxBefore?.height).toBeCloseTo(320, 0);
+
+  const heightTallLink = page.getByRole("link", { name: "仅高超限占位" });
+  const heightTallImg = heightTallLink.getByRole("img", {
+    name: "仅高超限占位",
+  });
+  await heightTallLink.scrollIntoViewIfNeeded();
+  const svh60 = await getSvh60();
+  const heightTallBoxBefore = await heightTallLink.boundingBox();
+  expect(heightTallBoxBefore?.width).toBeCloseTo(
+    await getSlotWidth(heightTallLink),
+    0,
+  );
+  expect(heightTallBoxBefore?.height).toBeCloseTo(svh60, 0);
+
+  const heightBrokenLink = page.getByRole("link", { name: "仅高失败占位" });
+  await heightBrokenLink.scrollIntoViewIfNeeded();
+  const heightBrokenBoxBefore = await heightBrokenLink.boundingBox();
+  expect(heightBrokenBoxBefore?.height).toBeCloseTo(320, 0);
+
+  // 加载完成后：保留 height 上限且恢复原图 16:9 比例
+  heightOnlyGate.resolve();
+  heightOnlyTallGate.resolve();
+  await expect
+    .poll(() =>
+      heightOkImg.evaluate((img: HTMLImageElement) => img.naturalWidth),
+    )
+    .toBe(640);
+  await expect
+    .poll(() =>
+      heightTallImg.evaluate((img: HTMLImageElement) => img.naturalWidth),
+    )
+    .toBe(640);
+
+  const heightOkBoxAfter = (await heightOkImg.boundingBox())!;
+  await expect(heightOkImg).toHaveCSS("opacity", "1");
+  expect(heightOkBoxAfter.height).toBeLessThanOrEqual(320.5);
+  expect(heightOkBoxAfter.width / heightOkBoxAfter.height).toBeCloseTo(
+    640 / 360,
+    1,
+  );
+  await expect(heightOkLink.locator('[title="长图"]')).toHaveCount(0);
+
+  const heightTallBoxAfter = (await heightTallImg.boundingBox())!;
+  expect(heightTallBoxAfter.width / heightTallBoxAfter.height).toBeCloseTo(
+    640 / 360,
+    1,
+  );
+
+  // 加载失败后：释放预占位高度
+  heightOnlyBrokenGate.resolve();
+  await expect
+    .poll(async () => (await heightBrokenLink.boundingBox())?.height ?? 999)
+    .toBeLessThan(100);
+
+  // 2. 长图裁剪、顶部对齐、纯图标徽章与灯箱交互
+  const longLink = page.getByRole("link", { name: "超长截图" });
+  const longImg = longLink.getByRole("img", { name: "超长截图" });
+  await longLink.scrollIntoViewIfNeeded();
+  await expect
+    .poll(() => longImg.evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBe(600);
+
+  const longSlotWidth = await getSlotWidth(longLink);
+  const expectedLongWidth = Math.min(240, longSlotWidth * 0.6, 600);
+  const longBox = (await longLink.boundingBox())!;
+  expect(longBox.width).toBeCloseTo(expectedLongWidth, 0);
+  expect(longBox.height).toBeCloseTo(await getSvh60(), 0);
+  await expect(longImg).toHaveCSS("object-fit", "cover");
+  await expect(longImg).toHaveCSS("object-position", "50% 0%");
+
+  const longBadge = longLink.locator('[title="长图"]');
+  await expect(longBadge).toBeVisible();
+  await expect(longBadge).toHaveAttribute("aria-hidden", "true");
+  await expect(longBadge.locator("svg")).toHaveCount(1);
+  await longBadge.click();
+  const lightbox = page.locator(".fancybox__container");
+  await expect(lightbox).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(lightbox).toBeHidden();
+
+  // 3. 大方图、显式缩高方图、小图保护与嵌套链接
+  const square1200Img = page.getByRole("img", { name: "大方图" });
+  await square1200Img.scrollIntoViewIfNeeded();
+  await expect
+    .poll(() =>
+      square1200Img.evaluate((img: HTMLImageElement) => img.naturalWidth),
+    )
+    .toBe(1200);
+  const square1200Box = (await square1200Img.boundingBox())!;
+  expect(square1200Box.width).toBeCloseTo(square1200Box.height, 0);
+  expect(square1200Box.height).toBeLessThanOrEqual((await getSvh60()) + 1);
+
+  const square500Link = page.getByRole("link", { name: "显式缩高方图" });
+  const square500Img = square500Link.getByRole("img", { name: "显式缩高方图" });
+  await square500Img.scrollIntoViewIfNeeded();
+  await expect
+    .poll(() =>
+      square500Img.evaluate((img: HTMLImageElement) => img.naturalWidth),
+    )
+    .toBe(500);
+  const square500Box = (await square500Img.boundingBox())!;
+  expect(square500Box.width).toBeCloseTo(120, 0);
+  expect(square500Box.height).toBeCloseTo(120, 0);
+  await expect(square500Link.locator('[title="长图"]')).toHaveCount(0);
+
+  const smallImg = page.getByRole("img", { name: "小尺寸图标" });
+  await smallImg.scrollIntoViewIfNeeded();
+  await expect
+    .poll(() => smallImg.evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBe(120);
+  const smallBox = (await smallImg.boundingBox())!;
+  expect(smallBox.width).toBeCloseTo(120, 0);
+  expect(smallBox.height).toBeCloseTo(80, 0);
+
+  const outerLink = page.getByRole("link", { name: "外链徽章" });
+  await outerLink.scrollIntoViewIfNeeded();
+  await expect(outerLink).toHaveAttribute("href", "https://example.com/badge");
+  await expect(outerLink).not.toHaveAttribute("data-fancybox", /.+/);
+  await expect(outerLink.locator("a")).toHaveCount(0);
+
+  // 4. 窗口缩放重算
+  await page.setViewportSize(
+    testInfo.project.name === "mobile"
+      ? { width: 320, height: 568 }
+      : { width: 960, height: 600 },
+  );
+  await longLink.scrollIntoViewIfNeeded();
+  const resizedSvh60 = await getSvh60();
+  const resizedSlotWidth = await getSlotWidth(longLink);
+  await expect
+    .poll(async () => (await longLink.boundingBox())?.height ?? 0)
+    .toBeCloseTo(resizedSvh60, 0);
+  const resizedLongBox = (await longLink.boundingBox())!;
+  expect(resizedLongBox.width).toBeCloseTo(
+    Math.min(240, resizedSlotWidth * 0.6, 600),
+    0,
+  );
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+});
+
+function createPngParts(width: number, height: number) {
+  const crcTable = new Uint32Array(256);
+  for (let n = 0; n < 256; n += 1) {
+    let c = n;
+    for (let k = 0; k < 8; k += 1) {
+      c = (c & 1) !== 0 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    }
+    crcTable[n] = c >>> 0;
+  }
+  const crc32 = (buf: Buffer) => {
+    let c = 0xffffffff;
+    for (const byte of buf) {
+      c = crcTable[(c ^ byte) & 0xff] ^ (c >>> 8);
+    }
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  const chunk = (type: string, data: Buffer) => {
+    const typeBuf = Buffer.from(type, "ascii");
+    const lenBuf = Buffer.alloc(4);
+    lenBuf.writeUInt32BE(data.length, 0);
+    const crcBuf = Buffer.alloc(4);
+    crcBuf.writeUInt32BE(crc32(Buffer.concat([typeBuf, data])), 0);
+    return Buffer.concat([lenBuf, typeBuf, data, crcBuf]);
+  };
+
+  const signature = Buffer.from([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+  ]);
+  const ihdrData = Buffer.alloc(13);
+  ihdrData.writeUInt32BE(width, 0);
+  ihdrData.writeUInt32BE(height, 4);
+  ihdrData[8] = 8; // bit depth
+  ihdrData[9] = 0; // grayscale
+
+  const raw = Buffer.alloc((width + 1) * height);
+  const idatChunk = chunk("IDAT", deflateSync(raw));
+  const splitPoint = Math.max(12, Math.floor(idatChunk.length / 2));
+
+  return {
+    head: Buffer.concat([
+      signature,
+      chunk("IHDR", ihdrData),
+      idatChunk.subarray(0, splitPoint),
+    ]),
+    tail: Buffer.concat([
+      idatChunk.subarray(splitPoint),
+      chunk("IEND", Buffer.alloc(0)),
+    ]),
+  };
+}
+
+test("markdown images size immediately from streaming header bytes without layout shift on load", async ({
+  page,
+}) => {
+  const { head, tail } = createPngParts(600, 3000);
+  const openResponses = new Set<http.ServerResponse>();
+  let releaseStream!: () => void;
+  const streamGate = new Promise<void>((resolve) => {
+    releaseStream = resolve;
+  });
+
+  const server = http.createServer((req, res) => {
+    if (!req.url?.startsWith("/stream-long.png")) {
+      res.writeHead(404).end();
+      return;
+    }
+    openResponses.add(res);
+    res.on("close", () => openResponses.delete(res));
+    req.socket.setNoDelay(true);
+    res.writeHead(200, {
+      "Content-Type": "image/png",
+      "Cache-Control": "no-store",
+    });
+    res.write(head);
+    void streamGate.then(() => {
+      if (!res.destroyed && !res.writableEnded) {
+        res.end(tail);
+      }
+    });
+  });
+
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (!address || typeof address === "string") {
+    throw new Error("Failed to bind temporary PNG server");
+  }
+  const streamUrl = `http://127.0.0.1:${address.port}/stream-long.png`;
+
+  try {
+    const state = await backend(page);
+    state.loggedIn = false;
+    state.archiveItems = [
+      {
+        id: "img-stream-long",
+        content_id: "img-stream-long",
+        sync_service_id: "github",
+        sync_service_type: SyncServiceType.GITHUB_ISSUE_COMMENT,
+        collectionLabels: [],
+        content: `<img height="3000" src="${streamUrl}" alt="流式长图">`,
+        created_at: "2026-12-06T12:00:00Z",
+        updated_at: "2026-12-06T12:00:00Z",
+      },
+    ];
+
+    await page.goto("/");
+
+    const streamLink = page.getByRole("link", { name: "流式长图" });
+    const streamImg = streamLink.getByRole("img", { name: "流式长图" });
+    await streamLink.scrollIntoViewIfNeeded();
+
+    // 收到首包 PNG 头部后，在整图下载完成前（complete === false）即锁定最终裁剪尺寸并显现
+    await expect
+      .poll(() =>
+        streamImg.evaluate((img: HTMLImageElement) => ({
+          naturalWidth: img.naturalWidth,
+          naturalHeight: img.naturalHeight,
+          complete: img.complete,
+          opacity: getComputedStyle(img).opacity,
+        })),
+      )
+      .toEqual({
+        naturalWidth: 600,
+        naturalHeight: 3000,
+        complete: false,
+        opacity: "1",
+      });
+
+    const svh60 = await page.evaluate(() => {
+      const probe = document.createElement("div");
+      probe.style.cssText = "position:fixed;height:60svh;visibility:hidden";
+      document.body.appendChild(probe);
+      const height = probe.getBoundingClientRect().height;
+      probe.remove();
+      return height;
+    });
+    const slotWidth = await streamLink.evaluate(
+      (el) => el.parentElement!.getBoundingClientRect().width,
+    );
+    const boxDuringStream = (await streamLink.boundingBox())!;
+    expect(boxDuringStream.width).toBeCloseTo(
+      Math.min(240, slotWidth * 0.6, 600),
+      0,
+    );
+    expect(boxDuringStream.height).toBeCloseTo(svh60, 0);
+    await expect(streamLink.locator('[title="长图"]')).toBeVisible();
+
+    // 发送剩余图像数据直到 complete === true，外框尺寸保持零形变
+    releaseStream();
+    await expect
+      .poll(() => streamImg.evaluate((img: HTMLImageElement) => img.complete))
+      .toBe(true);
+
+    const boxAfterLoad = (await streamLink.boundingBox())!;
+    expect(boxAfterLoad.width).toBeCloseTo(boxDuringStream.width, 0);
+    expect(boxAfterLoad.height).toBeCloseTo(boxDuringStream.height, 0);
+  } finally {
+    releaseStream();
+    for (const res of openResponses) {
+      res.destroy();
+    }
+    server.closeAllConnections?.();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });

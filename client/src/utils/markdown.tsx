@@ -1,8 +1,10 @@
-import parse from "html-react-parser";
+import parse, { Element } from "html-react-parser";
 import { Marked } from "marked";
 import markedAlert from "marked-alert";
 import dynamic from "next/dynamic";
 import { v4 as uuid } from "uuid";
+
+import MarkdownImage from "@/components/MarkdownImage";
 
 const VideoPlayer = dynamic(() => import("@/components/VideoPlayer"), {
   ssr: false,
@@ -35,22 +37,39 @@ const createVideoPlayer = (src: string, id: string) => {
   );
 };
 
+const hasAnchorAncestor = (node: Element) => {
+  let parent = node.parent;
+  while (parent) {
+    if (parent instanceof Element && parent.tagName === "a") {
+      return true;
+    }
+    parent = parent.parent;
+  }
+  return false;
+};
+
 const parseMarkdownToReactNode = (markdown: string, id?: string) => {
   const _id = id ?? uuid();
   const html = marked.parse(markdown) as string;
 
   return parse(html, {
     replace: (domNode) => {
-      if (!("type" in domNode) || domNode.type !== "tag") return undefined;
+      if (!(domNode instanceof Element)) return undefined;
       const { tagName, attribs } = domNode;
 
       if (tagName === "img") {
-        const { src, alt } = attribs;
         return (
-          <a href={src} data-fancybox={`gallery-${_id}`} data-caption={alt}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img alt="" {...attribs} loading="lazy" />
-          </a>
+          <MarkdownImage
+            src={attribs.src}
+            alt={attribs.alt}
+            title={attribs.title}
+            srcSet={attribs.srcset}
+            sizes={attribs.sizes}
+            htmlWidth={attribs.width}
+            htmlHeight={attribs.height}
+            galleryId={_id}
+            insideLink={hasAnchorAncestor(domNode)}
+          />
         );
       }
 
