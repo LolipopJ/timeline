@@ -6,7 +6,7 @@
     "node": ">=24.22.0",
     "bun": ">=1.4.4"
   },
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.4.5",
   "workspaces": [
     "client",
     "server",
@@ -46,18 +46,18 @@
   },
   "devDependencies": {
     "@eslint/js": "9.39.5",
-    "@playwright/test": "1.64.1",
-    "@typescript-eslint/eslint-plugin": "^8.72.1",
-    "@typescript-eslint/parser": "^8.72.1",
+    "@playwright/test": "1.65.2",
+    "@typescript-eslint/eslint-plugin": "^8.75.0",
+    "@typescript-eslint/parser": "^8.75.0",
     "eslint": "9.39.5",
-    "eslint-config-next": "16.4.5",
-    "eslint-config-prettier": "^10.1.8",
+    "eslint-config-next": "16.5.1",
+    "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-prettier": "^5.5.7",
     "eslint-plugin-simple-import-sort": "^14.0.0",
     "eslint-plugin-tailwindcss": "4.4.0",
     "husky": "^9.1.7",
-    "lint-staged": "^17.6.0",
-    "prettier": "^3.9.10",
+    "lint-staged": "^17.7.0",
+    "prettier": "^3.10.2",
     "typescript": "~6.0.3"
   }
 }

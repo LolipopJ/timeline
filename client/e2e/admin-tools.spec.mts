@@ -2943,11 +2943,11 @@ test("archive joins pages within a month and follows the sorted reading position
   expect((await coverTitle.boundingBox())!.y).toBeGreaterThan(
     imageBounds.y + imageBounds.height / 2,
   );
-  await expect(coverTitle).toHaveCSS("color", "rgb(231, 236, 234)");
+  await expect(coverTitle).toHaveCSS("color", "rgb(232, 230, 225)");
   const article = page
     .getByRole("region", { name: "02 月", exact: true })
     .locator("article");
-  await expect(article).toHaveCSS("color", "rgb(231, 236, 234)");
+  await expect(article).toHaveCSS("color", "rgb(232, 230, 225)");
   const title = article.getByRole("link", { name: "Latest article" });
   await expect(title).toHaveCSS("color", "rgb(255, 255, 255)");
   const entry = page.locator(".timeline-item").filter({
@@ -2959,23 +2959,23 @@ test("archive joins pages within a month and follows the sorted reading position
       const style = getComputedStyle(element, "::before");
       return { color: style.backgroundColor, scale: style.scale };
     });
-  const idleTick = { color: "rgb(11, 13, 14)", scale: "none" };
+  const idleTick = { color: "rgb(13, 14, 16)", scale: "none" };
   const isDesktop = page.viewportSize()!.width >= 1024;
   const hoverSupported = await page.evaluate(
     () => matchMedia("(hover: hover)").matches,
   );
   await expect.poll(tick).toEqual(idleTick);
   if (isDesktop)
-    await expect(timestamp).toHaveCSS("color", "rgb(168, 182, 178)");
+    await expect(timestamp).toHaveCSS("color", "rgb(163, 162, 158)");
   if (hoverSupported) {
     await title.hover();
     await expect(title).toHaveCSS("background-size", "100% 100%");
     await expect(title).toHaveCSS("text-decoration-line", "none");
     await expect
       .poll(tick)
-      .toEqual({ color: "rgb(231, 236, 234)", scale: "1.25" });
+      .toEqual({ color: "rgb(232, 230, 225)", scale: "1.25" });
     if (isDesktop)
-      await expect(timestamp).toHaveCSS("color", "rgb(231, 236, 234)");
+      await expect(timestamp).toHaveCSS("color", "rgb(232, 230, 225)");
     await page.mouse.move(0, 0);
     await expect.poll(tick).toEqual(idleTick);
   }
@@ -2983,20 +2983,20 @@ test("archive joins pages within a month and follows the sorted reading position
   await expect(title).toBeFocused();
   await expect
     .poll(tick)
-    .toEqual({ color: "rgb(168, 182, 178)", scale: "1.25" });
+    .toEqual({ color: "rgb(163, 162, 158)", scale: "1.25" });
   if (isDesktop)
-    await expect(timestamp).toHaveCSS("color", "rgb(168, 182, 178)");
+    await expect(timestamp).toHaveCSS("color", "rgb(163, 162, 158)");
   await expect(article.locator("blockquote")).toHaveCSS(
     "color",
-    "rgb(168, 182, 178)",
+    "rgb(163, 162, 158)",
   );
   await expect(article.locator("pre")).toHaveCSS(
     "background-color",
-    "rgb(30, 37, 39)",
+    "rgb(33, 35, 40)",
   );
   await expect(article.getByText("代码")).toHaveCSS(
     "color",
-    "rgb(168, 182, 178)",
+    "rgb(163, 162, 158)",
   );
   await showToolbarControls(page);
   await page.getByRole("button", { name: "纸张浅色主题" }).click();
@@ -3149,7 +3149,7 @@ for (const colorScheme of ["dark", "light"] as const) {
     await expect(root).toHaveAttribute("data-theme", theme);
     await expect(page.locator("body")).toHaveCSS(
       "background-color",
-      theme === "paper" ? "rgb(245, 239, 226)" : "rgb(11, 13, 14)",
+      theme === "paper" ? "rgb(245, 239, 226)" : "rgb(13, 14, 16)",
     );
     expect(await saved()).toBe(theme);
     await expect(

@@ -30,16 +30,16 @@
 :root {
   @apply scheme-dark;
 
-  --background: #0b0d0e;
-  --background-light: #14181a;
-  --background-lighter: #1e2527;
-  --foreground: #e7ecea;
-  --foreground-dark: #a8b6b2;
-  --binding: #34413f;
-  --control: #667a75;
-  --primary: #73cdb9;
-  --primary-light: #94dbcb;
-  --on-primary: #102622;
+  --background: #0d0e10;
+  --background-light: #16171a;
+  --background-lighter: #212328;
+  --foreground: #e8e6e1;
+  --foreground-dark: #a3a29e;
+  --binding: #2e3036;
+  --control: #61646d;
+  --primary: #82a8bc;
+  --primary-light: #a3c3d4;
+  --on-primary: #0f161b;
   --danger: #f09b98;
   --warning: #e9bc73;
 }
@@ -153,9 +153,9 @@
   /* 深色：几团淡墨向外晕开，边缘由浓转无 */
   .theme-toggle::before {
     background-image:
-      radial-gradient(60% 75% at 18% 28%, color-mix(in srgb, var(--primary) 30%, transparent), transparent),
-      radial-gradient(55% 70% at 84% 76%, color-mix(in srgb, var(--primary-light) 24%, transparent), transparent),
-      radial-gradient(70% 60% at 50% 118%, color-mix(in srgb, var(--foreground) 14%, transparent), transparent);
+      radial-gradient(62% 78% at 18% 26%, color-mix(in srgb, var(--foreground) 16%, transparent), transparent),
+      radial-gradient(58% 72% at 84% 78%, color-mix(in srgb, var(--primary) 18%, transparent), transparent),
+      radial-gradient(75% 65% at 50% 116%, color-mix(in srgb, var(--control) 28%, transparent), transparent);
     background-repeat: no-repeat;
     opacity: 0.55;
   }
