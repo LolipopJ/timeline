@@ -54,8 +54,8 @@
   --foreground-dark: #5f584c;
   --binding: #d8cdba;
   --control: #817461;
-  --primary: #285e52;
-  --primary-light: #1c4b41;
+  --primary: #a84a28;
+  --primary-light: #87381b;
   --on-primary: #fff9ef;
   --danger: #9a3532;
   --warning: #765018;
@@ -353,7 +353,7 @@
       }
 
       a {
-        @apply text-primary-light hover:text-primary hover:underline hover:underline-offset-2 hover:decoration-wavy hover:decoration-2;
+        @apply rounded-xs bg-linear-to-t from-primary/25 to-primary/15 bg-size-[100%_0%] bg-bottom bg-no-repeat text-primary-light underline decoration-dotted decoration-current/60 underline-offset-3 transition-[background-size,color,text-decoration-color] duration-200 ease-out hover:bg-size-[100%_100%] hover:text-primary hover:decoration-transparent focus-visible:bg-size-[100%_100%] focus-visible:decoration-transparent motion-reduce:transition-none paper:text-primary paper:hover:text-primary-light;
       }
 
       blockquote {
